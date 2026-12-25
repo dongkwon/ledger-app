@@ -1,7 +1,7 @@
 // 가계부 빠른 입력 Service Worker
-var CACHE_NAME = 'gagyebu-pwa-v3';
+var CACHE_NAME = 'gagyebu-pwa-v4';
 var SHARE_CACHE = 'gagyebu-share-v1';
-var ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+var ASSETS = ['./', './index.html', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
@@ -86,6 +86,8 @@ self.addEventListener('fetch', function (event) {
   // Apps Script 호출은 항상 네트워크로 직접 전달
   if (url.hostname === 'script.google.com' || url.hostname === 'script.googleusercontent.com') return;
   if (url.origin !== self.location.origin) return;
+  // manifest는 절대 캐시에서 주지 않음 (재설치 시 공유 타겟 누락 방지) — 항상 네트워크
+  if (url.pathname.endsWith('/manifest.webmanifest')) return;
 
   if (req.mode === 'navigate') {
     // 네트워크 우선, 오프라인이면 캐시
