@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2563eb">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="가계부">
+  <meta name="description" content="가계부 빠른 입력">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="icon" type="image/png" href="./icon-192.png">
+  <title>가계부 빠른 입력</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --card: #ffffff; --text: #1c2330; --muted: #6b7280; --line: #e3e7ee;
+      --primary: #2563eb; --primary-dark: #1d4ed8; --expense: #e5484d; --income: #1a8f5a;
+      --ok-bg: #e8f7ee; --ok: #157347; --err-bg: #fdecec; --err: #b42318; --warn-bg: #fff6e0; --warn: #8a5a00;
+      --hl: #fff4c2;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", Roboto, sans-serif;
+      font-size: 16px; -webkit-text-size-adjust: 100%; }
+    .wrap { max-width: 520px; margin: 0 auto; padding: calc(16px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom)); }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 2px 14px; }
+    h1 { font-size: 21px; margin: 0; letter-spacing: -0.3px; }
+    .head-right { display: flex; align-items: center; gap: 6px; }
+    .badge { font-size: 11px; color: var(--warn); background: var(--warn-bg); border-radius: 999px; padding: 4px 9px; white-space: nowrap; }
+    .lock-btn { border: 1px solid var(--line); background: #fff; color: var(--muted); border-radius: 999px; height: 30px; padding: 0 11px; font-size: 12px; cursor: pointer; }
+    .card { background: var(--card); border-radius: 16px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(20,30,50,.06); }
+    .capture { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 92px;
+      border: 2px dashed #b9c6dc; border-radius: 16px; background: #f7faff; color: var(--primary); font-size: 17px; font-weight: 700; cursor: pointer; }
+    .capture:active { background: #edf3ff; }
+    .capture input { display: none; }
+    .preview-row { display: none; align-items: center; gap: 12px; margin-top: 12px; }
+    .preview-row.show { display: flex; }
+    .preview-row img { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: #eee; }
+    .status { font-size: 14px; line-height: 1.45; color: var(--muted); flex: 1; }
+    .status.loading { color: var(--primary); }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    .status.warn { color: var(--warn); }
+    .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid #c9d8f5; border-top-color: var(--primary);
+      border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    label.lbl { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px 2px; }
+    .field { margin-bottom: 14px; }
+    .row2 { display: flex; gap: 10px; }
+    .row2 > .field { flex: 1; min-width: 0; }
+    input[type=text], input[type=password], input[type=date], select {
+      width: 100%; height: 48px; border: 1px solid var(--line); border-radius: 12px; padding: 0 12px; font-size: 16px;
+      background: #fff; color: var(--text); outline: none; appearance: none; -webkit-appearance: none; }
+    select { background-image: linear-gradient(45deg, transparent 50%, #8a94a6 50%), linear-gradient(135deg, #8a94a6 50%, transparent 50%);
+      background-position: calc(100% - 18px) 21px, calc(100% - 13px) 21px; background-size: 5px 5px; background-repeat: no-repeat; padding-right: 30px; }
+    input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+    .hl { animation: flash 1.6s ease; }
+    @keyframes flash { 0% { background: var(--hl); } 100% { background: #fff; } }
+    .seg { display: flex; background: #eef1f6; border-radius: 12px; padding: 4px; gap: 4px; }
+    .seg button { flex: 1; height: 42px; border: 0; border-radius: 9px; background: transparent; font-size: 16px; font-weight: 700; color: var(--muted); cursor: pointer; }
+    .seg button.on[data-type="지출"] { background: #fff; color: var(--expense); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .seg button.on[data-type="수입"] { background: #fff; color: var(--income); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    .seg button.on:not([data-type="지출"]):not([data-type="수입"]) { background: #fff; color: var(--text); }
+    .pills, .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pills button, .chips button { border: 1px solid var(--line); background: #fff; color: var(--text); border-radius: 999px;
+      padding: 0 16px; height: 40px; font-size: 15px; cursor: pointer; }
+    .pills button.on { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 700; }
+    .chips { margin-top: 8px; }
+    .chips button { height: 34px; font-size: 13px; padding: 0 12px; background: #f6f8fb; }
+    .chips button.on { background: #e7efff; border-color: #b9cdf5; color: var(--primary-dark); font-weight: 700; }
+    .amount-wrap { position: relative; }
+    .amount-wrap input { text-align: right; padding-right: 40px; font-size: 22px; font-weight: 700; letter-spacing: .3px; }
+    .amount-wrap span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+    .save { width: 100%; height: 54px; border: 0; border-radius: 14px; background: var(--primary); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; margin-top: 4px; }
+    .save:active { background: var(--primary-dark); }
+    .save:disabled, .capture.disabled { opacity: .6; pointer-events: none; }
+    .banner { display: none; border-radius: 14px; padding: 14px; margin-bottom: 12px; font-size: 15px; line-height: 1.5; }
+    .banner.show { display: block; }
+    .banner.ok { background: var(--ok-bg); color: var(--ok); }
+    .banner.err { background: var(--err-bg); color: var(--err); }
+    .banner b { font-size: 16px; }
+    .banner button { margin-top: 10px; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 10px; height: 38px; padding: 0 14px; font-size: 14px; font-weight: 700; }
+    .hint { font-size: 12px; color: var(--muted); text-align: center; margin-top: 10px; }
+    .hidden { display: none !important; }
+    /* 잠금 화면 */
+    .lock-wrap { min-height: 80vh; display: flex; align-items: center; justify-content: center; }
+    .lock-card { width: 100%; max-width: 360px; text-align: center; padding: 28px 20px; }
+    .lock-icon { font-size: 42px; line-height: 1; }
+    .lock-card h2 { font-size: 20px; margin: 12px 0 6px; }
+    .lock-card p { font-size: 14px; color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
+    .lock-card input { text-align: center; margin-bottom: 10px; }
+    .lock-err { color: var(--err); font-size: 14px; min-height: 20px; margin: 8px 0 0; }
+    .boot { text-align: center; color: var(--muted); padding: 60px 0; font-size: 15px; }
+    /* 토스트 */
+    .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
+      background: #157347; color: #fff; padding: 12px 18px; border-radius: 12px; font-size: 15px; font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0,0,0,.18); opacity: 0; pointer-events: none; transition: all .25s ease; max-width: 90vw; z-index: 50; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="bootView" class="boot"><span class="spinner"></span>불러오는 중...</div>
+
+    <div id="lockView" class="lock-wrap hidden">
+      <form class="card lock-card" id="lockForm" autocomplete="off">
+        <div class="lock-icon">🔒</div>
+        <h2>가계부 잠금 해제</h2>
+        <p>처음 한 번만 비밀번호를 입력하면<br>이 기기에 저장되어 다음부터는 바로 열려요.</p>
+        <input type="password" id="pwInput" placeholder="비밀번호 입력" autocomplete="current-password" enterkeyhint="go">
+        <button class="save" id="unlockBtn" type="submit">연결하기</button>
+        <div class="lock-err" id="lockErr"></div>
+      </form>
+    </div>
+
+    <div id="mainView" class="hidden">
+      <header>
+        <h1>가계부 빠른 입력</h1>
+        <div class="head-right">
+          <span id="keyBadge" class="badge" style="display:none">AI 키 미설정</span>
+          <button type="button" class="lock-btn" id="lockBtn">🔒 잠금</button>
+        </div>
+      </header>
+
+      <div id="banner" class="banner"></div>
+
+      <div class="card">
+        <label class="capture" id="captureLabel" for="fileInput">
+          <span>📷 결제 캡처 선택 / 촬영</span>
+          <input type="file" id="fileInput" accept="image/*">
+        </label>
+        <div class="preview-row" id="previewRow">
+          <img id="preview" alt="선택한 캡처">
+          <div class="status" id="aiStatus"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row2">
+          <div class="field">
+            <label class="lbl" for="date">날짜</label>
+            <input type="date" id="date">
+          </div>
+          <div class="field">
+            <label class="lbl">구분</label>
+            <div class="seg" id="typeSeg"></div>
+          </div>
+        </div>
+
+        <div class="row2">
+          <div class="field">
+            <label class="lbl" for="major">대분류</label>
+            <select id="major"></select>
+          </div>
+          <div class="field">
+            <label class="lbl" for="minor">소분류</label>
+            <select id="minor"></select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="memo">내용</label>
+          <input type="text" id="memo" placeholder="예: 스타벅스" autocomplete="off">
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="amount">금액</label>
+          <div class="amount-wrap">
+            <input type="text" id="amount" inputmode="numeric" pattern="[0-9,]*" placeholder="0" autocomplete="off">
+            <span>원</span>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="lbl">사용자</label>
+          <div class="pills" id="userPills"></div>
+        </div>
+
+        <div class="field">
+          <label class="lbl" for="source">결제수단</label>
+          <input type="text" id="source" placeholder="예: 삼성카드" autocomplete="off">
+          <div class="chips" id="sourceChips"></div>
+        </div>
+
+        <button class="save" id="saveBtn" type="button">가계부에 저장</button>
+        <div class="hint" id="configHint"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    var API_URL = 'https://script.google.com/macros/s/AKfycbyn0mcfONZAUnWIrsneFVPUxyW7uONIBCzA4EE-5eFxhFnVt3St-wi_RAMP9JP_jWZG/exec';
+    var TOKEN_KEY = 'gagyebu_pwa_token';
+    var SOURCE_CHIPS = ['삼성카드', '네이버페이', '현대카드', '토스뱅크', '카카오페이', '현금'];
+    var MAX_EDGE = 1280;
+    var JPEG_QUALITY = 0.82;
+
+    var token = '';
+    var cfg = {
+      types: ['지출', '수입'],
+      categoriesByType: {},
+      subcatsByCategory: {},
+      users: ['공용', '동권', '진희', '연우'],
+      defaultUser: '공용',
+      today: '',
+      hasGeminiKey: true
+    };
+    var state = { type: '지출', user: '공용', saving: false, analyzing: false };
+    var formReady = false;
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function pad(n) { return (n < 10 ? '0' : '') + n; }
+    function localToday() {
+      var d = new Date();
+      return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+    }
+    function digitsOnly(s) { return String(s || '').replace(/[^0-9]/g, ''); }
+    function formatAmount(s) {
+      var d = digitsOnly(s).replace(/^0+(?=\d)/, '');
+      return d ? d.replace(/\B(?=(\d{3})+(?!\d))/g, ',') : '';
+    }
+    function flash(el) {
+      if (!el) return;
+      el.classList.remove('hl');
+      void el.offsetWidth;
+      el.classList.add('hl');
+    }
+    function show(id) { $(id).classList.remove('hidden'); }
+    function hide(id) { $(id).classList.add('hidden'); }
+
+    var toastTimer = null;
+    function toast(msg) {
+      var t = $('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.remove('show'); }, 3200);
+    }
+
+    // ---- 서버 호출 (CORS 안전: text/plain 이라 preflight 없음, 쿠키 전송 안 함) ----
+    function apiCall(payload) {
+      payload.token = payload.token || token;
+      return fetch(API_URL, {
+        method: 'POST',
+        redirect: 'follow',
+        credentials: 'omit',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload)
+      }).then(function (r) {
+        return r.text().then(function (txt) {
+          try { return JSON.parse(txt); }
+          catch (e) {
+            var err = new Error('서버 응답을 해석하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+            err.code = 'BAD_RESPONSE';
+            throw err;
+          }
+        });
+      }, function () {
+        var err = new Error('서버에 연결하지 못했습니다. 네트워크를 확인해 주세요.');
+        err.code = 'NETWORK';
+        throw err;
+      });
+    }
+
+    function isUnauthorized(res) { return res && res.ok === false && res.code === 'UNAUTHORIZED'; }
+
+    // ---- 잠금 화면 ----
+    function getStoredToken() {
+      try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setStoredToken(t) { try { localStorage.setItem(TOKEN_KEY, t); } catch (e) { /* ignore */ } }
+    function clearStoredToken() { try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* ignore */ } }
+
+    function showLock(msg) {
+      hide('bootView');
+      hide('mainView');
+      show('lockView');
+      $('lockErr').textContent = msg || '';
+      $('pwInput').value = '';
+      setTimeout(function () { try { $('pwInput').focus(); } catch (e) {} }, 50);
+    }
+
+    function lockNow() {
+      clearStoredToken();
+      token = '';
+      hideBanner();
+      showLock('');
+    }
+
+    function handleUnauthorized() {
+      clearStoredToken();
+      token = '';
+      showLock('비밀번호가 맞지 않습니다. 다시 입력해 주세요.');
+    }
+
+    function unlock(candidate, fromStored) {
+      var btn = $('unlockBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>연결 중...';
+      $('lockErr').textContent = '';
+      return apiCall({ pwaAction: 'config', token: candidate }).then(function (res) {
+        btn.disabled = false;
+        btn.textContent = '연결하기';
+        if (isUnauthorized(res)) {
+          clearStoredToken();
+          token = '';
+          showLock('비밀번호가 맞지 않습니다.');
+          return;
+        }
+        if (!res || !res.ok || !res.config || res.config.ok === false) {
+          var msg = (res && res.config && res.config.error) || (res && res.error) || '연결하지 못했습니다.';
+          if (fromStored) { hide('bootView'); show('lockView'); }
+          $('lockErr').textContent = msg;
+          return;
+        }
+        token = candidate;
+        setStoredToken(candidate);
+        hide('bootView');
+        hide('lockView');
+        show('mainView');
+        applyConfig(res.config);
+      }, function (err) {
+        btn.disabled = false;
+        btn.textContent = '연결하기';
+        if (fromStored) {
+          // 네트워크 오류면 저장된 비밀번호는 유지하고 입력 화면에서 재시도
+          hide('bootView');
+          show('lockView');
+          $('pwInput').value = candidate;
+        }
+        $('lockErr').textContent = err && err.message ? err.message : '연결하지 못했습니다.';
+      });
+    }
+
+    function applyConfig(c) {
+      cfg = c;
+      if (!cfg.today) cfg.today = localToday();
+      $('keyBadge').style.display = cfg.hasGeminiKey ? 'none' : '';
+      $('configHint').textContent = '';
+      if (!formReady) { bindForm(); formReady = true; }
+      resetForm(true);
+    }
+
+    // ---- 폼 ----
+    function renderTypes() {
+      var box = $('typeSeg');
+      box.innerHTML = '';
+      var types = cfg.types && cfg.types.length ? cfg.types.slice() : ['지출', '수입'];
+      types.sort(function (a, b) { return (a === '지출' ? -1 : 0) - (b === '지출' ? -1 : 0); });
+      if (types.indexOf(state.type) === -1) state.type = types.indexOf('지출') !== -1 ? '지출' : types[0];
+      types.forEach(function (t) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = t;
+        b.setAttribute('data-type', t);
+        if (t === state.type) b.className = 'on';
+        b.onclick = function () { setType(t, '', ''); };
+        box.appendChild(b);
+      });
+    }
+
+    function fillSelect(sel, items, placeholder, selected) {
+      sel.innerHTML = '';
+      var o0 = document.createElement('option');
+      o0.value = '';
+      o0.textContent = placeholder;
+      sel.appendChild(o0);
+      var found = false;
+      (items || []).forEach(function (v) {
+        var o = document.createElement('option');
+        o.value = v;
+        o.textContent = v;
+        if (v === selected) { o.selected = true; found = true; }
+        sel.appendChild(o);
+      });
+      if (selected && !found) {
+        var ox = document.createElement('option');
+        ox.value = selected;
+        ox.textContent = selected + ' (목록 외)';
+        ox.selected = true;
+        sel.appendChild(ox);
+      }
+      if (!selected) sel.value = '';
+    }
+
+    function setType(t, major, minor) {
+      state.type = t;
+      renderTypes();
+      var majors = (cfg.categoriesByType && cfg.categoriesByType[t]) || [];
+      fillSelect($('major'), majors, '대분류 선택', major || '');
+      fillMinor(minor || '');
+    }
+
+    function fillMinor(minor) {
+      var major = $('major').value;
+      var subs = major && cfg.subcatsByCategory ? (cfg.subcatsByCategory[major] || []) : [];
+      fillSelect($('minor'), subs, major ? '소분류 선택' : '대분류 먼저 선택', minor || '');
+      $('minor').disabled = !major;
+    }
+
+    function renderUsers() {
+      var box = $('userPills');
+      box.innerHTML = '';
+      var users = cfg.users && cfg.users.length ? cfg.users : ['공용', '동권', '진희', '연우'];
+      if (users.indexOf(state.user) === -1) state.user = cfg.defaultUser || users[0];
+      users.forEach(function (u) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = u;
+        if (u === state.user) b.className = 'on';
+        b.onclick = function () { state.user = u; renderUsers(); };
+        box.appendChild(b);
+      });
+    }
+
+    function renderChips() {
+      var box = $('sourceChips');
+      box.innerHTML = '';
+      var cur = $('source').value.trim();
+      SOURCE_CHIPS.forEach(function (s) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = s;
+        if (cur === s) b.className = 'on';
+        b.onclick = function () {
+          $('source').value = ($('source').value.trim() === s) ? '' : s;
+          renderChips();
+        };
+        box.appendChild(b);
+      });
+    }
+
+    function setStatus(kind, html) {
+      var el = $('aiStatus');
+      el.className = 'status' + (kind ? ' ' + kind : '');
+      el.innerHTML = html || '';
+      $('previewRow').classList.add('show');
+    }
+
+    function showBanner(kind, html) {
+      var b = $('banner');
+      b.className = 'banner show ' + kind;
+      b.innerHTML = html;
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
+    }
+    function hideBanner() { $('banner').className = 'banner'; $('banner').innerHTML = ''; }
+
+    function resetForm(keepBanner) {
+      $('date').value = cfg.today || localToday();
+      state.user = cfg.defaultUser || '공용';
+      setType(cfg.types && cfg.types.indexOf('지출') !== -1 ? '지출' : ((cfg.types && cfg.types[0]) || '지출'), '', '');
+      $('memo').value = '';
+      $('amount').value = '';
+      $('source').value = '';
+      renderUsers();
+      renderChips();
+      $('fileInput').value = '';
+      $('preview').removeAttribute('src');
+      setStatus('', '');
+      $('previewRow').classList.remove('show');
+      if (!keepBanner) hideBanner();
+    }
+
+    // ---- 이미지 처리 ----
+    function compressImage(file, cb, fail) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width;
+          var h = img.naturalHeight || img.height;
+          var scale = Math.min(1, MAX_EDGE / Math.max(w, h));
+          var cw = Math.max(1, Math.round(w * scale));
+          var ch = Math.max(1, Math.round(h * scale));
+          var canvas = document.createElement('canvas');
+          canvas.width = cw;
+          canvas.height = ch;
+          var ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(img, 0, 0, cw, ch);
+          var dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+          URL.revokeObjectURL(url);
+          cb(dataUrl);
+        } catch (e) {
+          URL.revokeObjectURL(url);
+          fail(e);
+        }
+      };
+      img.onerror = function () {
+        URL.revokeObjectURL(url);
+        fail(new Error('이미지를 열 수 없습니다.'));
+      };
+      img.src = url;
+    }
+
+    function onFileSelected(ev) {
+      var file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      hideBanner();
+      if (state.analyzing) return;
+      compressImage(file, function (dataUrl) {
+        $('preview').src = dataUrl;
+        if (cfg.hasGeminiKey === false) {
+          setStatus('warn', 'AI 키(GEMINI_API_KEY)가 설정되지 않아 자동 인식을 건너뜁니다. 직접 입력해 주세요.');
+          return;
+        }
+        analyze(dataUrl, 'image/jpeg');
+      }, function () {
+        var reader = new FileReader();
+        reader.onload = function () {
+          var dataUrl = String(reader.result || '');
+          var m = dataUrl.match(/^data:(image\/(?:jpeg|png|webp))/);
+          if (m) {
+            $('preview').src = dataUrl;
+            analyze(dataUrl, m[1]);
+          } else {
+            $('previewRow').classList.add('show');
+            setStatus('err', '이 이미지 형식은 처리할 수 없습니다. 스크린샷(JPG/PNG)으로 다시 시도해 주세요.');
+          }
+        };
+        reader.onerror = function () { setStatus('err', '이미지를 읽지 못했습니다.'); };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function analyzeDone() {
+      state.analyzing = false;
+      $('captureLabel').classList.remove('disabled');
+      $('fileInput').value = '';
+    }
+
+    function analyze(dataUrl, mime) {
+      var base64 = dataUrl.indexOf(',') !== -1 ? dataUrl.split(',')[1] : dataUrl;
+      state.analyzing = true;
+      $('captureLabel').classList.add('disabled');
+      setStatus('loading', '<span class="spinner"></span>AI가 영수증을 읽는 중...');
+      apiCall({ pwaAction: 'analyze', base64Data: base64, mimeType: mime || 'image/jpeg' }).then(function (res) {
+        analyzeDone();
+        if (isUnauthorized(res)) { handleUnauthorized(); return; }
+        if (!res || !res.ok) {
+          setStatus('err', esc((res && res.error) || 'AI 인식에 실패했습니다.') + '<br>직접 입력한 뒤 저장할 수 있어요.');
+          return;
+        }
+        applyAnalysis(res);
+      }, function (err) {
+        analyzeDone();
+        setStatus('err', 'AI 인식 중 오류: ' + esc(err && err.message ? err.message : err) + '<br>직접 입력한 뒤 저장할 수 있어요.');
+      });
+    }
+
+    function applyAnalysis(res) {
+      var d = res.data || {};
+      var filled = [];
+      if (d.date) { $('date').value = d.date; flash($('date')); filled.push('날짜'); }
+      var type = (d.type === '수입' || d.type === '지출') ? d.type : state.type;
+      setType(type, d.major || '', d.minor || '');
+      flash($('typeSeg'));
+      if (d.major) { flash($('major')); filled.push('대분류'); }
+      if (d.minor) { flash($('minor')); filled.push('소분류'); }
+      if (d.memo) { $('memo').value = d.memo; flash($('memo')); filled.push('내용'); }
+      if (d.amount) { $('amount').value = formatAmount(String(d.amount)); flash($('amount').parentNode); filled.push('금액'); }
+      if (d.paymentSource) { $('source').value = d.paymentSource; flash($('source')); filled.push('결제수단'); }
+      renderChips();
+      if (d.user && cfg.users && cfg.users.indexOf(d.user) !== -1) { state.user = d.user; renderUsers(); }
+
+      var summary = [d.date, d.memo, d.amount ? formatAmount(String(d.amount)) + '원' : ''].filter(Boolean).join(' · ');
+      var msg = '✅ 인식 완료' + (filled.length ? ' (' + esc(filled.join(', ')) + ')' : '') +
+        (summary ? '<br>' + esc(summary) : '') +
+        (res.ruleMatched ? '<br>분류 규칙에 따라 대분류·소분류를 채웠어요.' : '<br>분류를 확인하고 필요하면 수정해 주세요.');
+      if (res.warning) msg += '<br>⚠️ ' + esc(res.warning);
+      setStatus(res.warning ? 'warn' : 'ok', msg);
+    }
+
+    // ---- 저장 ----
+    function saveDone() {
+      state.saving = false;
+      var btn = $('saveBtn');
+      btn.disabled = false;
+      btn.textContent = '가계부에 저장';
+    }
+
+    function save() {
+      if (state.saving) return;
+      var entry = {
+        date: $('date').value,
+        type: state.type,
+        major: $('major').value,
+        minor: $('minor').value,
+        memo: $('memo').value.trim(),
+        amount: digitsOnly($('amount').value),
+        user: state.user,
+        paymentSource: $('source').value.trim()
+      };
+      if (!entry.date) { showBanner('err', '날짜를 입력해 주세요.'); return; }
+      if (!entry.memo) { showBanner('err', '내용을 입력해 주세요.'); $('memo').focus(); return; }
+      if (!entry.amount || Number(entry.amount) <= 0) { showBanner('err', '금액을 입력해 주세요.'); $('amount').focus(); return; }
+
+      state.saving = true;
+      var btn = $('saveBtn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span>저장 중...';
+      hideBanner();
+
+      apiCall({ pwaAction: 'save', entry: entry }).then(function (res) {
+        saveDone();
+        if (isUnauthorized(res)) { handleUnauthorized(); return; }
+        if (!res || !res.ok) {
+          showBanner('err', esc((res && res.error) || '저장하지 못했습니다.'));
+          return;
+        }
+        var e = res.entry || entry;
+        var cat = [e.major, e.minor].filter(Boolean).join(' > ');
+        var line = [e.date, e.type, cat, e.memo, formatAmount(String(e.amount)) + '원', e.user, e.paymentSource].filter(Boolean).join(' · ');
+        var html = '<b>✅ ' + esc(res.row) + '행에 저장했어요</b><br>' + esc(line) +
+          '<br><button type="button" id="againBtn">다음 입력하기</button>';
+        resetForm(true);
+        showBanner('ok', html);
+        toast('✅ 저장 완료 · ' + (e.memo || '') + ' ' + formatAmount(String(e.amount)) + '원');
+        var again = $('againBtn');
+        if (again) again.onclick = function () { hideBanner(); $('memo').focus(); };
+      }, function (err) {
+        saveDone();
+        showBanner('err', '저장 중 오류: ' + esc(err && err.message ? err.message : err));
+      });
+    }
+
+    function bindForm() {
+      $('major').onchange = function () { fillMinor(''); };
+      $('amount').addEventListener('input', function () {
+        var before = this.value;
+        var caretFromEnd = before.length - (this.selectionStart || before.length);
+        this.value = formatAmount(before);
+        try {
+          var pos = Math.max(0, this.value.length - caretFromEnd);
+          this.setSelectionRange(pos, pos);
+        } catch (e) { /* ignore */ }
+      });
+      $('source').addEventListener('input', renderChips);
+      $('fileInput').addEventListener('change', onFileSelected);
+      $('saveBtn').addEventListener('click', save);
+      $('lockBtn').addEventListener('click', function () {
+        if (confirm('이 기기에서 잠금을 설정할까요? 다음에 열 때 비밀번호를 다시 입력해야 해요.')) lockNow();
+      });
+    }
+
+    function init() {
+      $('lockForm').addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        var v = $('pwInput').value.trim();
+        if (!v) { $('lockErr').textContent = '비밀번호를 입력해 주세요.'; return; }
+        unlock(v, false);
+      });
+      var stored = getStoredToken();
+      if (stored) unlock(stored, true);
+      else showLock('');
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('./sw.js').catch(function () { /* ignore */ });
+        });
+      }
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
+  </script>
+</body>
+</html>
