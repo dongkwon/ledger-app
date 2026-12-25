@@ -75,7 +75,22 @@
     .amount-wrap span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); color: var(--muted); }
     .save { width: 100%; height: 54px; border: 0; border-radius: 14px; background: var(--primary); color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; margin-top: 4px; }
     .save:active { background: var(--primary-dark); }
-    .save:disabled, .capture.disabled { opacity: .6; pointer-events: none; }
+    .save:disabled, .capture.disabled, .btn-sub:disabled, .btn-main:disabled { opacity: .6; pointer-events: none; }
+    /* 캡처 / 텍스트 탭 */
+    .mode-tabs { display: flex; background: #eef1f6; border-radius: 12px; padding: 4px; gap: 4px; margin-bottom: 12px; }
+    .mode-tabs button { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: transparent; font-size: 15px; font-weight: 700; color: var(--muted); cursor: pointer; padding: 0 6px; }
+    .mode-tabs button.on { background: #fff; color: var(--primary); box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+    textarea { display: block; width: 100%; min-height: 112px; border: 1px solid var(--line); border-radius: 12px; padding: 12px;
+      font-size: 16px; line-height: 1.45; font-family: inherit; background: #fff; color: var(--text); outline: none; resize: vertical; }
+    textarea:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+    .text-actions { display: flex; gap: 8px; margin-top: 10px; }
+    .btn-sub, .btn-main { height: 48px; border-radius: 12px; font-size: 16px; font-weight: 700; cursor: pointer; }
+    .btn-sub { flex: 0 0 34%; border: 1px solid var(--line); background: #f6f8fb; color: var(--text); }
+    .btn-sub:active { background: #e9edf4; }
+    .btn-main { flex: 1; border: 0; background: var(--primary); color: #fff; }
+    .btn-main:active { background: var(--primary-dark); }
+    .text-status { margin-top: 10px; }
+    .text-status:empty { display: none; }
     .banner { display: none; border-radius: 14px; padding: 14px; margin-bottom: 12px; font-size: 15px; line-height: 1.5; }
     .banner.show { display: block; }
     .banner.ok { background: var(--ok-bg); color: var(--ok); }
@@ -127,13 +142,27 @@
       <div id="banner" class="banner"></div>
 
       <div class="card">
-        <label class="capture" id="captureLabel" for="fileInput">
-          <span>📷 결제 캡처 선택 / 촬영</span>
-          <input type="file" id="fileInput" accept="image/*">
-        </label>
-        <div class="preview-row" id="previewRow">
-          <img id="preview" alt="선택한 캡처">
-          <div class="status" id="aiStatus"></div>
+        <div class="mode-tabs" role="tablist" aria-label="입력 방식">
+          <button type="button" id="tabImage" class="on" role="tab" aria-selected="true" aria-controls="imagePane">📷 캡처 이미지</button>
+          <button type="button" id="tabText" role="tab" aria-selected="false" aria-controls="textPane">📋 텍스트 붙여넣기</button>
+        </div>
+        <div id="imagePane" role="tabpanel">
+          <label class="capture" id="captureLabel" for="fileInput">
+            <span>📷 결제 캡처 선택 / 촬영</span>
+            <input type="file" id="fileInput" accept="image/*">
+          </label>
+          <div class="preview-row" id="previewRow">
+            <img id="preview" alt="선택한 캡처">
+            <div class="status" id="aiStatus"></div>
+          </div>
+        </div>
+        <div id="textPane" role="tabpanel" class="hidden">
+          <textarea id="pasteText" rows="4" placeholder="결제 문자, 카톡 알림, 네이버페이 내역 등을 그대로 붙여넣으세요" autocomplete="off"></textarea>
+          <div class="text-actions">
+            <button type="button" class="btn-sub" id="pasteBtn">붙여넣기</button>
+            <button type="button" class="btn-main" id="analyzeTextBtn">텍스트 자동 분석</button>
+          </div>
+          <div class="status text-status" id="textStatus"></div>
         </div>
       </div>
 
@@ -446,6 +475,23 @@
       $('previewRow').classList.add('show');
     }
 
+    function setTextStatus(kind, html) {
+      var el = $('textStatus');
+      el.className = 'status text-status' + (kind ? ' ' + kind : '');
+      el.innerHTML = html || '';
+    }
+
+    // ---- 캡처 / 텍스트 탭 ----
+    function setMode(mode) {
+      var isText = mode === 'text';
+      $('tabImage').className = isText ? '' : 'on';
+      $('tabText').className = isText ? 'on' : '';
+      $('tabImage').setAttribute('aria-selected', isText ? 'false' : 'true');
+      $('tabText').setAttribute('aria-selected', isText ? 'true' : 'false');
+      $('imagePane').classList.toggle('hidden', isText);
+      $('textPane').classList.toggle('hidden', !isText);
+    }
+
     function showBanner(kind, html) {
       var b = $('banner');
       b.className = 'banner show ' + kind;
@@ -467,6 +513,8 @@
       $('preview').removeAttribute('src');
       setStatus('', '');
       $('previewRow').classList.remove('show');
+      $('pasteText').value = '';
+      setTextStatus('', '');
       if (!keepBanner) hideBanner();
     }
 
@@ -537,6 +585,63 @@
       state.analyzing = false;
       $('captureLabel').classList.remove('disabled');
       $('fileInput').value = '';
+      setTextBusy(false);
+    }
+
+    function setTextBusy(busy) {
+      $('analyzeTextBtn').disabled = busy;
+      $('pasteBtn').disabled = busy;
+      $('analyzeTextBtn').innerHTML = busy ? '<span class="spinner"></span>분석 중...' : '텍스트 자동 분석';
+    }
+
+    // ---- 텍스트 붙여넣기 ----
+    function pasteFromClipboard() {
+      var fallback = '클립보드를 자동으로 읽지 못했어요. 입력칸을 길게 눌러 <b>붙여넣기</b>를 선택해 주세요.';
+      if (!navigator.clipboard || !navigator.clipboard.readText) {
+        setTextStatus('warn', fallback);
+        try { $('pasteText').focus(); } catch (e) {}
+        return;
+      }
+      navigator.clipboard.readText().then(function (txt) {
+        txt = String(txt || '');
+        if (!txt.trim()) { setTextStatus('warn', '클립보드가 비어 있어요. 결제 문자나 알림을 먼저 복사해 주세요.'); return; }
+        $('pasteText').value = txt;
+        setTextStatus('', '');
+      }, function () {
+        setTextStatus('warn', fallback);
+        try { $('pasteText').focus(); } catch (e) {}
+      });
+    }
+
+    function analyzeTextInput() {
+      if (state.analyzing) return;
+      var text = $('pasteText').value.trim();
+      hideBanner();
+      if (!text) {
+        setTextStatus('err', '분석할 텍스트를 붙여넣어 주세요.');
+        try { $('pasteText').focus(); } catch (e) {}
+        return;
+      }
+      if (cfg.hasGeminiKey === false) {
+        setTextStatus('warn', 'AI 키(GEMINI_API_KEY)가 설정되지 않아 자동 분석을 건너뜁니다. 직접 입력해 주세요.');
+        return;
+      }
+      state.analyzing = true;
+      $('captureLabel').classList.add('disabled');
+      setTextBusy(true);
+      setTextStatus('loading', '<span class="spinner"></span>텍스트를 분석하는 중...');
+      apiCall({ pwaAction: 'analyzeText', text: text }).then(function (res) {
+        analyzeDone();
+        if (isUnauthorized(res)) { handleUnauthorized(); return; }
+        if (!res || !res.ok) {
+          setTextStatus('err', esc((res && res.error) || 'AI 분석에 실패했습니다.') + '<br>직접 입력한 뒤 저장할 수 있어요.');
+          return;
+        }
+        applyAnalysis(res, 'text');
+      }, function (err) {
+        analyzeDone();
+        setTextStatus('err', 'AI 분석 중 오류: ' + esc(err && err.message ? err.message : err) + '<br>직접 입력한 뒤 저장할 수 있어요.');
+      });
     }
 
     function analyze(dataUrl, mime) {
@@ -558,7 +663,7 @@
       });
     }
 
-    function applyAnalysis(res) {
+    function applyAnalysis(res, mode) {
       var d = res.data || {};
       var filled = [];
       if (d.date) { $('date').value = d.date; flash($('date')); filled.push('날짜'); }
@@ -578,7 +683,8 @@
         (summary ? '<br>' + esc(summary) : '') +
         (res.ruleMatched ? '<br>분류 규칙에 따라 대분류·소분류를 채웠어요.' : '<br>분류를 확인하고 필요하면 수정해 주세요.');
       if (res.warning) msg += '<br>⚠️ ' + esc(res.warning);
-      setStatus(res.warning ? 'warn' : 'ok', msg);
+      if (mode === 'text') setTextStatus(res.warning ? 'warn' : 'ok', msg);
+      else setStatus(res.warning ? 'warn' : 'ok', msg);
     }
 
     // ---- 저장 ----
@@ -647,6 +753,10 @@
       });
       $('source').addEventListener('input', renderChips);
       $('fileInput').addEventListener('change', onFileSelected);
+      $('tabImage').addEventListener('click', function () { setMode('image'); });
+      $('tabText').addEventListener('click', function () { setMode('text'); });
+      $('pasteBtn').addEventListener('click', pasteFromClipboard);
+      $('analyzeTextBtn').addEventListener('click', analyzeTextInput);
       $('saveBtn').addEventListener('click', save);
       $('lockBtn').addEventListener('click', function () {
         if (confirm('이 기기에서 잠금을 설정할까요? 다음에 열 때 비밀번호를 다시 입력해야 해요.')) lockNow();

@@ -1,5 +1,5 @@
 // 가계부 빠른 입력 Service Worker
-var CACHE = 'gagyebu-pwa-v1';
+var CACHE = 'gagyebu-pwa-v2';
 var ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', function (event) {
