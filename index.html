@@ -107,6 +107,7 @@
     .lock-card p { font-size: 14px; color: var(--muted); margin: 0 0 18px; line-height: 1.5; }
     .lock-card input { text-align: center; margin-bottom: 10px; }
     .lock-err { color: var(--err); font-size: 14px; min-height: 20px; margin: 8px 0 0; }
+    .lock-share { background: #eef4ff; color: var(--primary-dark); border-radius: 12px; padding: 10px 12px; font-size: 14px; line-height: 1.5; margin: 0 0 14px; }
     .boot { text-align: center; color: var(--muted); padding: 60px 0; font-size: 15px; }
     /* 토스트 */
     .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
@@ -124,6 +125,7 @@
         <div class="lock-icon">🔒</div>
         <h2>가계부 잠금 해제</h2>
         <p>처음 한 번만 비밀번호를 입력하면<br>이 기기에 저장되어 다음부터는 바로 열려요.</p>
+        <div class="lock-share hidden" id="shareWaitHint">📥 공유된 내역이 대기 중입니다.<br>암호 입력 후 자동 분석됩니다.</div>
         <input type="password" id="pwInput" placeholder="비밀번호 입력" autocomplete="current-password" enterkeyhint="go">
         <button class="save" id="unlockBtn" type="submit">연결하기</button>
         <div class="lock-err" id="lockErr"></div>
@@ -343,11 +345,13 @@
           clearStoredToken();
           token = '';
           showLock('비밀번호가 맞지 않습니다.');
+          updateShareWaitHint();
           return;
         }
         if (!res || !res.ok || !res.config || res.config.ok === false) {
           var msg = (res && res.config && res.config.error) || (res && res.error) || '연결하지 못했습니다.';
           if (fromStored) { hide('bootView'); show('lockView'); }
+          updateShareWaitHint();
           $('lockErr').textContent = msg;
           return;
         }
@@ -357,6 +361,7 @@
         hide('lockView');
         show('mainView');
         applyConfig(res.config);
+        consumePendingShare();
       }, function (err) {
         btn.disabled = false;
         btn.textContent = '연결하기';
@@ -366,6 +371,7 @@
           show('lockView');
           $('pwInput').value = candidate;
         }
+        updateShareWaitHint();
         $('lockErr').textContent = err && err.message ? err.message : '연결하지 못했습니다.';
       });
     }
@@ -553,6 +559,11 @@
 
     function onFileSelected(ev) {
       var file = ev.target.files && ev.target.files[0];
+      processImageFile(file);
+    }
+
+    // 파일 선택과 안드로이드 공유 수신이 함께 쓰는 이미지 분석 흐름
+    function processImageFile(file) {
       if (!file) return;
       hideBanner();
       if (state.analyzing) return;
@@ -740,6 +751,99 @@
       });
     }
 
+
+    // ---- 안드로이드 공유(share_target) 수신 ----
+    var SHARE_CACHE = 'gagyebu-share-v1';
+    var shareConsuming = false;
+
+    function isUnlocked() {
+      return !!token && !$('mainView').classList.contains('hidden');
+    }
+
+    function shareScopeBase() {
+      // sw.js 의 self.registration.scope 와 같은 기준 경로
+      var path = location.pathname;
+      if (/\/index\.html$/i.test(path)) path = path.replace(/index\.html$/i, '');
+      else if (path.charAt(path.length - 1) !== '/') path = path.replace(/[^\/]*$/, '');
+      return location.origin + path;
+    }
+    function shareKey(name) { return new URL('./' + name, shareScopeBase()).href; }
+
+    function clearSharedParam() {
+      try {
+        var u = new URL(location.href);
+        if (!u.searchParams.has('shared')) return;
+        u.searchParams.delete('shared');
+        var q = u.searchParams.toString();
+        history.replaceState(null, '', u.pathname + (q ? '?' + q : '') + u.hash);
+      } catch (e) { /* ignore */ }
+    }
+
+    function openShareCache() {
+      if (!('caches' in window)) return Promise.resolve(null);
+      return caches.open(SHARE_CACHE).catch(function () { return null; });
+    }
+
+    function updateShareWaitHint() {
+      var hint = $('shareWaitHint');
+      if (!hint) return;
+      openShareCache().then(function (cache) {
+        if (!cache) return;
+        return Promise.all([cache.match(shareKey('__share_image__')), cache.match(shareKey('__share_text__'))]).then(function (r) {
+          hint.classList.toggle('hidden', !(r[0] || r[1]) || isUnlocked());
+        });
+      }).catch(function () { /* ignore */ });
+    }
+
+    function consumePendingShare() {
+      if (shareConsuming) return Promise.resolve(false);
+      if (!isUnlocked()) { updateShareWaitHint(); return Promise.resolve(false); }
+      shareConsuming = true;
+      var imgKey = shareKey('__share_image__');
+      var txtKey = shareKey('__share_text__');
+      return openShareCache().then(function (cache) {
+        if (!cache) return false;
+        return cache.match(imgKey).then(function (imgRes) {
+          if (imgRes) {
+            var fname = 'shared-image';
+            try { fname = decodeURIComponent(imgRes.headers.get('X-Share-Filename') || '') || fname; } catch (e) { /* ignore */ }
+            var ctype = imgRes.headers.get('Content-Type') || 'image/png';
+            return imgRes.blob().then(function (blob) {
+              return Promise.all([cache.delete(imgKey), cache.delete(txtKey)]).then(function () {
+                clearSharedParam();
+                var file = blob;
+                try { file = new File([blob], fname, { type: blob.type || ctype }); } catch (e) { /* Blob 사용 */ }
+                hideBanner();
+                setMode('image');
+                processImageFile(file);
+                return true;
+              });
+            });
+          }
+          return cache.match(txtKey).then(function (txtRes) {
+            if (!txtRes) return false;
+            return txtRes.json().catch(function () { return null; }).then(function (data) {
+              return cache.delete(txtKey).then(function () {
+                clearSharedParam();
+                var text = data && data.text ? String(data.text) : '';
+                if (!text.trim()) return false;
+                hideBanner();
+                setMode('text');
+                $('pasteText').value = text;
+                analyzeTextInput();
+                return true;
+              });
+            });
+          });
+        });
+      }).catch(function () { return false; }).then(function (done) {
+        shareConsuming = false;
+        var hint = $('shareWaitHint');
+        if (hint && isUnlocked()) hint.classList.add('hidden');
+        return done;
+      });
+    }
+
     function bindForm() {
       $('major').onchange = function () { fillMinor(''); };
       $('amount').addEventListener('input', function () {
@@ -772,7 +876,15 @@
       });
       var stored = getStoredToken();
       if (stored) unlock(stored, true);
-      else showLock('');
+      else { showLock(''); updateShareWaitHint(); }
+
+      // 앱이 이미 열려 있는 상태에서 공유로 다시 열릴 때
+      window.addEventListener('pageshow', function (ev) {
+        if (ev.persisted) { if (isUnlocked()) consumePendingShare(); else updateShareWaitHint(); }
+      });
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && isUnlocked()) consumePendingShare();
+      });
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
